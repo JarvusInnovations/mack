@@ -61,8 +61,12 @@ function parseMrkdwn(element, esc = escapeMrkdwn) {
     const children = (tokens) => tokens.flatMap(child => parseMrkdwn(child, esc)).join('');
     switch (element.type) {
         case 'link': {
-            const url = esc === literal ? element.href : escapeMrkdwnUrl(element.href);
-            return `<${url}|${children(element.tokens)}> `;
+            const label = children(element.tokens);
+            if (esc === literal) {
+                // raw_text shows `<url|label>` as typed: write the label, and the URL when it differs.
+                return label === element.href ? label : `${label} (${element.href})`;
+            }
+            return `<${escapeMrkdwnUrl(element.href)}|${label}> `;
         }
         case 'em':
             return `_${children(element.tokens)}_`;

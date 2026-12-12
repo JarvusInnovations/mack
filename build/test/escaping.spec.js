@@ -99,6 +99,18 @@ describe('escaping by target', () => {
             ],
         });
     });
+    it('writes a link in a raw_text cell as its label and URL', async () => {
+        const [tableBlock] = await src_1.markdownToBlocks('| h | i |\n|---|---|\n| [a & b](https://x.test/?a=1&b=2) | https://x.test/?c=1&d=2 |');
+        expect(tableBlock).toMatchObject({
+            rows: [
+                [{ text: 'h' }, { text: 'i' }],
+                [
+                    { type: 'raw_text', text: 'a & b (https://x.test/?a=1&b=2)' },
+                    { type: 'raw_text', text: 'https://x.test/?c=1&d=2' },
+                ],
+            ],
+        });
+    });
     it('escapes a link label and the & in its URL once', async () => {
         expect(await src_1.markdownToBlocks('[a & b](https://x.test/?a=1&b=2)')).toStrictEqual(mrkdwn('<https://x.test/?a=1&amp;b=2|a &amp; b> '));
         expect(await src_1.markdownToBlocks('see https://x.test/?a=1&b=2 now')).toStrictEqual(mrkdwn('see <https://x.test/?a=1&amp;b=2|https://x.test/?a=1&amp;b=2>  now'));
