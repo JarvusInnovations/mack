@@ -85,7 +85,7 @@ describe('escaping by target', () => {
         expect(await src_1.markdownToBlocks('# A & B <id>')).toStrictEqual([
             { type: 'header', text: { type: 'plain_text', text: 'A & B <id>' } },
         ]);
-        const [tableBlock] = await src_1.markdownToBlocks('| a&b | x > y |\n|---|---|\n| <id> | 1 |');
+        const [tableBlock] = await src_1.markdownToBlocks('| a&b | x > y |\n|---|---|\n| see <id> | 1 |');
         expect(tableBlock).toMatchObject({
             rows: [
                 [
@@ -93,7 +93,7 @@ describe('escaping by target', () => {
                     { type: 'raw_text', text: 'x > y' },
                 ],
                 [
-                    { type: 'raw_text', text: '<id>' },
+                    { type: 'raw_text', text: 'see <id>' },
                     { type: 'raw_text', text: '1' },
                 ],
             ],

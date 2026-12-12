@@ -274,7 +274,7 @@ function parseTableCell(cell) {
         parsePhrasingContentToStrings(child, accumulator, literal);
         return accumulator;
     }, []);
-    return { type: 'raw_text', text: texts.join(' ') };
+    return { type: 'raw_text', text: texts.join('') };
 }
 function parseTableRow(row) {
     return row.map(cell => parseTableCell(cell));

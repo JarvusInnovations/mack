@@ -403,7 +403,7 @@ function parseTableCell(cell: marked.Tokens.TableCell): {
     parsePhrasingContentToStrings(child as PhrasingToken, accumulator, literal);
     return accumulator;
   }, [] as string[]);
-  return {type: 'raw_text', text: texts.join(' ')};
+  return {type: 'raw_text', text: texts.join('')};
 }
 
 function parseTableRow(

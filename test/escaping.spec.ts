@@ -109,7 +109,7 @@ describe('escaping by target', () => {
       {type: 'header', text: {type: 'plain_text', text: 'A & B <id>'}},
     ]);
     const [tableBlock] = await markdownToBlocks(
-      '| a&b | x > y |\n|---|---|\n| <id> | 1 |'
+      '| a&b | x > y |\n|---|---|\n| see <id> | 1 |'
     );
     expect(tableBlock).toMatchObject({
       rows: [
@@ -118,7 +118,7 @@ describe('escaping by target', () => {
           {type: 'raw_text', text: 'x > y'},
         ],
         [
-          {type: 'raw_text', text: '<id>'},
+          {type: 'raw_text', text: 'see <id>'},
           {type: 'raw_text', text: '1'},
         ],
       ],
