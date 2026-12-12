@@ -15,6 +15,7 @@ What the fork adds over upstream 1.2.1:
 - Markdown tables render as native Slack `table` blocks, with column alignment preserved ([`437cce3`](https://github.com/JarvusInnovations/mack/commit/437cce3))
 - Markdown lists render as native Slack `rich_text` blocks ([`49c6620`](https://github.com/JarvusInnovations/mack/commit/49c6620))
 - HTML entities are decoded correctly, including inside code blocks ([`dfd7b1a`](https://github.com/JarvusInnovations/mack/commit/dfd7b1a), [`9439113`](https://github.com/JarvusInnovations/mack/commit/9439113), [`c8205e7`](https://github.com/JarvusInnovations/mack/commit/c8205e7), [`d0a9d6c`](https://github.com/JarvusInnovations/mack/commit/d0a9d6c))
+- `&`, `<` and `>` are escaped once, and only where Slack decodes them: `mrkdwn` text objects. `rich_text` elements, `plain_text` headers and `raw_text` table cells get the text exactly as written. Paragraphs and quotes holding inline code render as `rich_text`, and code blocks as `rich_text_preformatted`, so code is never escaped (see [Escaping](#escaping))
 - Committed build output so the package can be installed straight from git ([`ccc4991`](https://github.com/JarvusInnovations/mack/commit/ccc4991))
 
 See [CHANGELOG.md](CHANGELOG.md) for release history.
@@ -36,6 +37,22 @@ Text is truncated to fit within the Slack API's limits.
 - Images
 - Thematic Breaks / Dividers
 - Tables, as native Slack `table` blocks (column alignment preserved; Slack allows one table per message)
+
+### Escaping
+
+Slack treats `&`, `<` and `>` as control characters in `mrkdwn` text and decodes `&amp;`, `&lt;` and `&gt;` for display ([Slack docs](https://docs.slack.dev/messaging/formatting-message-text#escaping)). Other targets show text as written. Mack escapes at the point text is emitted:
+
+| Markdown | Block | `a && b <id>` is emitted as |
+| --- | --- | --- |
+| paragraph, bold, italic, quote (no code) | `section` `mrkdwn` | `a &amp;&amp; b &lt;id&gt;` |
+| link label / URL | `section` `mrkdwn` `<url\|label>` | label escaped; `&` in the URL as `&amp;`, `<` `>` `\|` percent-encoded |
+| paragraph or quote holding inline code | `rich_text_section` / `rich_text_quote` | `a && b <id>` |
+| list item (text, code, link) | `rich_text_list` | `a && b <id>` |
+| code block | `rich_text_preformatted` | `a && b <id>` |
+| heading | `header` `plain_text` | `a && b <id>` |
+| table cell | `raw_text` | `a && b <id>` |
+
+Entity references in prose (`&amp;`, `&#39;`) mean the character, as in CommonMark. Inside inline code and code blocks they are literal text.
 
 ### Not Yet Supported Markdown Elements
 
