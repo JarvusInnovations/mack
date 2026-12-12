@@ -42,50 +42,91 @@ function parsePlainText(element: PhrasingToken): string[] {
     case 'image':
       return [element.title ?? element.href];
 
-    case 'codespan':
     case 'text':
+      return [element.text];
+
+    case 'codespan':
     case 'html':
       return [element.raw];
   }
+}
+
+/** The text as written: for rich_text elements, plain_text and raw_text, which Slack shows as is. */
+const literal = (text: string): string => text;
+
+/**
+ * Escape for a `mrkdwn` text object, where Slack treats `&`, `<` and `>` as control characters and
+ * decodes exactly `&amp;`, `&lt;` and `&gt;` for display.
+ * https://docs.slack.dev/messaging/formatting-message-text#escaping
+ */
+export function escapeMrkdwn(text: string): string {
+  return text.replace(/[&<>]/g, char =>
+    char === '&' ? '&amp;' : char === '<' ? '&lt;' : '&gt;'
+  );
+}
+
+/**
+ * A URL inside a mrkdwn `<url|label>` link: `&` escaped like any mrkdwn text, and the characters
+ * that would end or split the link (`<`, `>`, `|`) percent-encoded.
+ */
+export function escapeMrkdwnUrl(url: string): string {
+  return url
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '%3C')
+    .replace(/>/g, '%3E')
+    .replace(/\|/g, '%7C');
+}
+
+type Escaper = (text: string) => string;
+
+/** Does this phrasing content hold an inline code span (at any depth)? */
+function hasCodespan(tokens: marked.Token[] | undefined): boolean {
+  return (tokens ?? []).some(
+    token =>
+      token.type === 'codespan' ||
+      hasCodespan((token as {tokens?: marked.Token[]}).tokens)
+  );
 }
 
 function isSectionBlock(block: KnownBlock): block is SectionBlock {
   return block.type === 'section';
 }
 
+/**
+ * Phrasing content as mrkdwn markup. `esc` is `escapeMrkdwn` for a mrkdwn text object and
+ * `literal` for a raw_text table cell, which Slack shows as is.
+ */
 function parseMrkdwn(
-  element: Exclude<PhrasingToken, marked.Tokens.Image>
+  element: Exclude<PhrasingToken, marked.Tokens.Image>,
+  esc: Escaper = escapeMrkdwn
 ): string {
+  const children = (tokens: marked.Token[]) =>
+    tokens.flatMap(child => parseMrkdwn(child as typeof element, esc)).join('');
   switch (element.type) {
     case 'link': {
-      return `<${element.href}|${element.tokens
-        .flatMap(child => parseMrkdwn(child as typeof element))
-        .join('')}> `;
+      const url =
+        esc === literal ? element.href : escapeMrkdwnUrl(element.href);
+      return `<${url}|${children(element.tokens)}> `;
     }
 
-    case 'em': {
-      return `_${element.tokens
-        .flatMap(child => parseMrkdwn(child as typeof element))
-        .join('')}_`;
-    }
+    case 'em':
+      return `_${children(element.tokens)}_`;
 
     case 'codespan':
-      return `\`${element.text}\``;
+      return `\`${esc(element.text)}\``;
 
-    case 'strong': {
-      return `*${element.tokens
-        .flatMap(child => parseMrkdwn(child as typeof element))
-        .join('')}*`;
-    }
+    case 'strong':
+      return `*${children(element.tokens)}*`;
 
     case 'text':
-      return element.text;
+      return esc(element.text);
 
-    case 'del': {
-      return `~${element.tokens
-        .flatMap(child => parseMrkdwn(child as typeof element))
-        .join('')}~`;
-    }
+    case 'html':
+      // Not HTML Slack can render: a literal the writer typed, such as `<id>`.
+      return esc(element.raw);
+
+    case 'del':
+      return `~${children(element.tokens)}~`;
 
     default:
       return '';
@@ -107,12 +148,13 @@ function addMrkdwn(
 
 function parsePhrasingContentToStrings(
   element: PhrasingToken,
-  accumulator: string[]
+  accumulator: string[],
+  esc: Escaper
 ) {
   if (element.type === 'image') {
     accumulator.push(element.href ?? element.title ?? element.text ?? 'image');
   } else {
-    const text = parseMrkdwn(element);
+    const text = parseMrkdwn(element, esc);
     accumulator.push(text);
   }
 }
@@ -134,7 +176,30 @@ function parsePhrasingContent(
   }
 }
 
+/**
+ * A paragraph with inline code renders as a rich_text section, where code is a `code`-styled text
+ * element shown exactly as written. In a mrkdwn text object Slack's handling of entities inside
+ * backticks is undocumented, and an escaped `&` there was observed to show as `&amp;`.
+ */
+function parseRichParagraph(
+  element: marked.Tokens.Paragraph,
+  container: 'rich_text_section' | 'rich_text_quote' = 'rich_text_section'
+): RichTextBlock {
+  return {
+    type: 'rich_text',
+    elements: [
+      {
+        type: container,
+        elements: element.tokens.flatMap(child =>
+          parseRichTextElements(child as PhrasingToken)
+        ),
+      } as RichTextSection,
+    ],
+  };
+}
+
 function parseParagraph(element: marked.Tokens.Paragraph): KnownBlock[] {
+  if (hasCodespan(element.tokens)) return [parseRichParagraph(element)];
   return element.tokens.reduce((accumulator, child) => {
     parsePhrasingContent(child as PhrasingToken, accumulator);
     return accumulator;
@@ -149,8 +214,17 @@ function parseHeading(element: marked.Tokens.Heading): HeaderBlock {
   );
 }
 
-function parseCode(element: marked.Tokens.Code): SectionBlock {
-  return section(`\`\`\`\n${element.text}\n\`\`\``);
+/** A fenced or indented code block: a rich_text preformatted element, shown exactly as written. */
+function parseCode(element: marked.Tokens.Code): RichTextBlock {
+  return {
+    type: 'rich_text',
+    elements: [
+      {
+        type: 'rich_text_preformatted',
+        elements: [{type: 'text', text: element.text || ' '}],
+      },
+    ],
+  };
 }
 
 type RichTextStyle = {
@@ -326,7 +400,7 @@ function parseTableCell(cell: marked.Tokens.TableCell): {
   text: string;
 } {
   const texts = cell.tokens.reduce((accumulator, child) => {
-    parsePhrasingContentToStrings(child as PhrasingToken, accumulator);
+    parsePhrasingContentToStrings(child as PhrasingToken, accumulator, literal);
     return accumulator;
   }, [] as string[]);
   return {type: 'raw_text', text: texts.join(' ')};
@@ -359,11 +433,13 @@ function parseBlockquote(element: marked.Tokens.Blockquote): KnownBlock[] {
       (child): child is marked.Tokens.Paragraph => child.type === 'paragraph'
     )
     .flatMap(p =>
-      parseParagraph(p).map(block => {
-        if (isSectionBlock(block) && block.text?.text?.includes('\n'))
-          block.text.text = '> ' + block.text.text.replace(/\n/g, '\n> ');
-        return block;
-      })
+      hasCodespan(p.tokens)
+        ? [parseRichParagraph(p, 'rich_text_quote')]
+        : parseParagraph(p).map(block => {
+            if (isSectionBlock(block) && block.text?.text?.includes('\n'))
+              block.text.text = '> ' + block.text.text.replace(/\n/g, '\n> ');
+            return block;
+          })
     );
 }
 

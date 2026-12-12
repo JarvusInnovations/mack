@@ -2,6 +2,13 @@ import {markdownToBlocks} from '../src';
 import {section, header, image, table} from '../src/slack';
 const slack = {section, header, image, table};
 
+const preformatted = (text: string) => ({
+  type: 'rich_text',
+  elements: [
+    {type: 'rich_text_preformatted', elements: [{type: 'text', text}]},
+  ],
+});
+
 describe('integration with unified', () => {
   it('should parse raw markdown into slack blocks', async () => {
     const text = `
@@ -168,15 +175,11 @@ if (a === 'hi') {
       const actual = await markdownToBlocks(text);
 
       const expected = [
-        slack.section(
-          `\`\`\`
-if (a === 'hi') {
+        preformatted(`if (a === 'hi') {
   console.log('hi!')
 } else {
   console.log('hello')
-}
-\`\`\``
-        ),
+}`),
       ];
 
       expect(actual).toStrictEqual(expected);
@@ -194,15 +197,11 @@ if (a === 'hi') {
       const actual = await markdownToBlocks(text);
 
       const expected = [
-        slack.section(
-          `\`\`\`
-if (a === 'hi') {
+        preformatted(`if (a === 'hi') {
   console.log('hi!')
 } else {
   console.log('hello')
-}
-\`\`\``
-        ),
+}`),
       ];
 
       expect(actual).toStrictEqual(expected);
@@ -266,7 +265,7 @@ if (a === 'hi') {
       expect(actual).toStrictEqual(expected);
     });
 
-    it('should decode entities in inline code', async () => {
+    it('should decode &#39; in prose', async () => {
       const actual = await markdownToBlocks('here&#39;s the result');
       const expected = [slack.section("here's the result")];
       expect(actual).toStrictEqual(expected);
